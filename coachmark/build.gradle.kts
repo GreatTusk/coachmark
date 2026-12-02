@@ -1,5 +1,6 @@
 import com.vanniktech.maven.publish.SonatypeHost
 import com.vanniktech.maven.publish.KotlinMultiplatform
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
 plugins {
@@ -11,26 +12,28 @@ plugins {
     signing
 }
 
-composeCompiler {
-    enableStrongSkippingMode = true
-}
+// Strong skipping is on by default since Kotlin 2.0.20, so the old enableStrongSkippingMode flag is gone.
 
 kotlin {
     applyDefaultHierarchyTemplate()
     androidTarget {
         publishLibraryVariants("release")
-        compilations.all {
-            kotlinOptions {
-                jvmTarget = "11"
-            }
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_11)
         }
     }
-    jvm("desktop")
+    // Pin the desktop jar to Java 11: unpinned, it compiles to the Gradle JDK's version (Java 24 here),
+    // which JDK 21 consumers cannot load.
+    jvm("desktop") {
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_11)
+        }
+    }
     js(IR) {
         browser()
     }
+    // iosX64 dropped: Compose 1.11 publishes no x64 simulator artifacts, so it cannot resolve.
     listOf(
-        iosX64(),
         iosArm64(),
         iosSimulatorArm64()
     ).forEach {
@@ -90,7 +93,7 @@ mavenPublishing {
     coordinates(
         groupId = "io.github.ankitk77",
         artifactId = "coachmark",
-        version = "4.0.0"
+        version = "4.0.0-cmp1.11.1"
     )
 
     // POM configuration
@@ -127,6 +130,8 @@ mavenPublishing {
     // Publish to the NEW Sonatype Central portal
     publishToMavenCentral(SonatypeHost.CENTRAL_PORTAL, automaticRelease = true)
 
-    // Enable GPG signing
-    signAllPublications()
+    // Enable GPG signing, except for a local install, which needs no signature
+    if (gradle.startParameter.taskNames.none { it.endsWith("ToMavenLocal") }) {
+        signAllPublications()
+    }
 }
